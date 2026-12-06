@@ -8,6 +8,7 @@ import Profile from './Profile'
 import Feed from './Feed'
 import ProtectedRouting from './ProtectedRouting'
 import PostDetail from './PostDetail'
+import Notifications from './Notifications'
 import Notfound from './Notfound/Notfound'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { Offline } from "react-detect-offline";
@@ -26,6 +27,7 @@ export default function App() {
         { path: '', element: <ProtectedRouting><Feed /></ProtectedRouting> },
         { path: 'post/:id', element: <ProtectedRouting><PostDetail /></ProtectedRouting> },
         { path: 'profile', element: <ProtectedRouting><Profile /></ProtectedRouting> },
+        { path: 'notifications', element: <ProtectedRouting><Notifications /></ProtectedRouting> },
         { path: '*', element: <Notfound /> }
       ]
     }

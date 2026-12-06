@@ -6,9 +6,11 @@ import { authContext } from './context/AuthContext';
 import axios from 'axios';
 import Swal from 'sweetalert2'
 import { UpdatePost } from './UpdatePost';
-export default function Singlepost({ postData, refetch }: { postData: Post }) {
+import { useQueryClient } from '@tanstack/react-query';
+export default function Singlepost({ postData, refetch }: { postData: Post; refetch?: () => unknown }) {
     let { id, image, body, createdAt, user: { _id, name, username, photo } } = postData
     let { userdata } = useContext(authContext)
+    const queryClient = useQueryClient()
 
     async function deletePost(id: string) {
         let { data } = await axios.delete(`https://route-posts.routemisr.com/posts/${id}`, {
@@ -26,6 +28,29 @@ export default function Singlepost({ postData, refetch }: { postData: Post }) {
             refetch()
         }, 2000)
         console.log(data)
+    }
+
+    async function toggleBookmark() {
+        try {
+            const { data } = await axios.put(`https://route-posts.routemisr.com/posts/${id}/bookmark`, "", {
+                headers: { Authorization: `Bearer ${localStorage.getItem("userToken")}` }
+            })
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['posts'] }),
+                queryClient.invalidateQueries({ queryKey: ['profilePosts'] }),
+            ])
+            Swal.fire({
+                title: 'Success!',
+                text: data.message,
+                icon: 'success',
+                confirmButtonText: 'Cool'
+            })
+        } catch (error) {
+            const message = axios.isAxiosError(error)
+                ? error.response?.data?.message ?? error.message
+                : 'Could not update saved posts.'
+            Swal.fire({ title: 'Error!', text: message, icon: 'error', confirmButtonText: 'OK' })
+        }
     }
 
     return (
@@ -53,9 +78,9 @@ export default function Singlepost({ postData, refetch }: { postData: Post }) {
                             <div className="inline-flex items-center text-base font-semibold text-gray-900 ">
 
                                 <Dropdown label="" dismissOnClick={false} renderTrigger={() => <i className='fa-solid fa-ellipsis'></i>}>
-                                    <DropdownItem>Save post</DropdownItem>
+                                    <DropdownItem onClick={toggleBookmark}>{postData.bookmarked ? 'Remove saved post' : 'Save post'}</DropdownItem>
                                     {_id == userdata._id && <>
-                                        <DropdownItem><UpdatePost /></DropdownItem>
+                                        <DropdownItem><UpdatePost post={postData} /></DropdownItem>
                                         <DropdownItem onClick={() => deletePost(id)}>Delete</DropdownItem>
                                     </>}
                                 </Dropdown>

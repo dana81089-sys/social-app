@@ -4,11 +4,25 @@ import type { Post } from './Interfaces/Posts'
 import axios from 'axios'
 import { Link} from "react-router";
 import { authContext } from './context/AuthContext';
+import { useQueryClient } from '@tanstack/react-query';
+import Swal from 'sweetalert2';
+
+type Comment = {
+    _id: string;
+    content: string;
+    commentCreator: { name: string; photo: string };
+}
+
 export default function Comments({ commentDetails }: { commentDetails: Post }) {
 
-    let { topComment, sharesCount, likesCount, commentsCount, _id ,likes,user} = commentDetails
-    let [commentslist, setcomments] = useState<comments[] | null>(null)
+    let { topComment, sharesCount, likesCount, commentsCount, _id ,likes} = commentDetails
+    let [commentslist, setcomments] = useState<Comment[] | null>(null)
+    let [commentText, setCommentText] = useState('')
+    let [showCommentForm, setShowCommentForm] = useState(false)
+    let [isSubmitting, setIsSubmitting] = useState(false)
+    let [addedCommentsCount, setAddedCommentsCount] = useState(0)
     let {userdata}=useContext(authContext)
+    const queryClient = useQueryClient()
     async function getComments(id: string) {
         let { data } = await axios.get(`https://route-posts.routemisr.com/posts/${id}/comments?page=1&limit=10`, {
             headers: {
@@ -17,6 +31,32 @@ export default function Comments({ commentDetails }: { commentDetails: Post }) {
         })
         setcomments(data.data.comments)
         console.log(data);
+    }
+
+    async function handleAddComment(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        const content = commentText.trim()
+        if (!content) return
+
+        setIsSubmitting(true)
+        try {
+            const { data } = await axios.post(`https://route-posts.routemisr.com/posts/${_id}/comments`, { content }, {
+                headers: { Authorization: `Bearer ${localStorage.getItem("userToken")}` }
+            })
+            setCommentText('')
+            setShowCommentForm(false)
+            setAddedCommentsCount((count) => count + 1)
+            await queryClient.invalidateQueries({ queryKey: ['posts'] })
+            await getComments(_id)
+            if (data?.message) await Swal.fire('Comment added', data.message, 'success')
+        } catch (error) {
+            const message = axios.isAxiosError(error)
+                ? error.response?.data?.message ?? error.message
+                : 'Could not add your comment.'
+            await Swal.fire('Comment failed', message, 'error')
+        } finally {
+            setIsSubmitting(false)
+        }
     }
 
     async function handleLikes() {
@@ -54,7 +94,7 @@ export default function Comments({ commentDetails }: { commentDetails: Post }) {
                             {sharesCount} shares
                         </span>
 
-                        <span>{commentsCount} comments</span>
+                <span>{commentsCount + addedCommentsCount} comments</span>
 
                         <Link to={`/post/`+ _id} className="rounded-md px-2 py-1 text-xs font-bold text-[#1877f2] hover:bg-[#e7f3ff]">
                             View details
@@ -73,7 +113,7 @@ export default function Comments({ commentDetails }: { commentDetails: Post }) {
                     <span>Like</span>
                 </button>
 
-                <button className="cursor-pointer flex items-center justify-center gap-1.5 rounded-md p-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:text-sm  hover:bg-slate-100">
+                <button onClick={() => setShowCommentForm((shown) => !shown)} className="cursor-pointer flex items-center justify-center gap-1.5 rounded-md p-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:text-sm  hover:bg-slate-100">
                     <i className="fa-regular fa-comment text-[18px]"></i>
                     <span>Comment</span>
                 </button>
@@ -84,6 +124,20 @@ export default function Comments({ commentDetails }: { commentDetails: Post }) {
                 </button>
 
             </div>
+
+            {showCommentForm && <form onSubmit={handleAddComment} className="mx-4 mb-4 flex gap-2">
+                <input
+                    value={commentText}
+                    onChange={(event) => setCommentText(event.target.value)}
+                    placeholder="Write a comment..."
+                    aria-label="Write a comment"
+                    maxLength={500}
+                    className="min-w-0 flex-1 rounded-full border border-slate-300 px-4 py-2 outline-none focus:border-blue-500"
+                />
+                <button type="submit" disabled={isSubmitting || !commentText.trim()} className="rounded-full bg-blue-600 px-4 py-2 font-semibold text-white disabled:opacity-50">
+                    {isSubmitting ? 'Posting...' : 'Comment'}
+                </button>
+            </form>}
 
             {topComment && !commentslist && <div className="mx-4 mb-4 rounded-2xl border border-slate-200 bg-slate-50 p-3">
 
@@ -117,9 +171,9 @@ export default function Comments({ commentDetails }: { commentDetails: Post }) {
 
             {commentslist &&
                 commentslist?.map((comment) => {
-                    return <div className="flex items-start gap-2">
+                    return <div key={comment._id} className="flex items-start gap-2">
                         <img
-                            alt={topComment?.commentCreator.name}
+                            alt={comment.commentCreator.name}
                             className="h-7 w-7 rounded-full object-cover mt-0.5"
                             src={comment.commentCreator.photo}
                         />
